@@ -57,7 +57,7 @@ export function writeSave(s: Save): void {
   localStorage.setItem(KEY, JSON.stringify(s));
 }
 
-/** levels open one after another: clear a level (1 star) to open the next */
-export function unlocked(s: Save, id: number): boolean {
-  return id === 1 || (s.stars[id - 1] ?? 0) > 0;
+/** every level is open from the start (stars are still saved per level) */
+export function unlocked(_s: Save, _id: number): boolean {
+  return true;
 }
