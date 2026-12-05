@@ -68,6 +68,8 @@ const $ = (id: string) => document.getElementById(id)!;
 const canvas = $('view') as HTMLCanvasElement;
 const view = new Scene3D(canvas, $('labels'));
 let save = loadSave();
+// ?all opens every level (for trying things out)
+const showAll = new URLSearchParams(location.search).has('all');
 
 type Mode = { kind: 'level'; level: LevelDef } | { kind: 'race'; world: WorldId };
 let game: Game | null = null;
@@ -174,7 +176,7 @@ function renderLevels(): void {
     const row = sec.querySelector('.lv-row')!;
     for (const l of levels) {
       const b = document.createElement('button');
-      const open = unlocked(save, l.id) && !!wdef;
+      const open = (showAll || unlocked(save, l.id)) && !!wdef;
       b.className = `lv ${open ? '' : 'locked'}`;
       b.innerHTML = `<b>${l.id}</b><span>${l.name}</span><em>${open ? starHtml(save.stars[l.id] ?? 0) : wdef ? '🔒' : 'soon'}</em>`;
       b.disabled = !open;
