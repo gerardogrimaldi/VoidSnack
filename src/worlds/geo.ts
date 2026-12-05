@@ -75,6 +75,18 @@ export function wheel(r: number, w: number, p: Place = {}): Part[] {
   return [cyl(r, r, w, '#22232e', { ...p, rz: Math.PI / 2, y: (p.y ?? r), x: (p.x ?? 0) + w / 2 }, 14), cyl(r * 0.55, r * 0.55, w * 1.05, '#c9ccd8', { ...p, rz: Math.PI / 2, y: (p.y ?? r), x: (p.x ?? 0) + (w * 1.05) / 2 }, 10)];
 }
 
+/** a triangular prism (a gable or a pitched roof block): base width w, height h, length d along z, bottom at y */
+export function gable(w: number, h: number, d: number, color: string, p: Place = {}): Part {
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2, 0);
+  s.lineTo(w / 2, 0);
+  s.lineTo(0, h);
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false });
+  g.translate(0, 0, -d / 2);
+  return place(paint(g, color), p);
+}
+
 export function merge(parts: (Part | Part[])[]): THREE.BufferGeometry {
   const flat = parts.flat().map((g) => (g.index ? g.toNonIndexed() : g));
   for (const g of flat) {

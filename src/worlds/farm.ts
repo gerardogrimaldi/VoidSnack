@@ -1,6 +1,6 @@
 // Countryside farm: chickens and corn → sheep, pigs, hay → cows and tractors → barns, silos, windmills.
 import { mulberry32, pick } from '../core/rng.ts';
-import { ball, box, cone, cyl, merge, wheel } from './geo.ts';
+import { ball, box, cone, cyl, gable, merge, wheel } from './geo.ts';
 import type { GroundShape, KindSpec, Layout, Placement, WorldDef } from './types.ts';
 
 export const FARM: WorldDef = {
@@ -55,9 +55,10 @@ export const FARM: WorldDef = {
       id: 'barn', r: 3.7, h: 6.5, value: 180,
       build: () => merge([
         box(5, 3.8, 6, '#c0394b'),
-        // gable: the front and back walls rise to a point, then two roof planes meet at the ridge
-        box(3.4, 0.8, 5.98, '#c0394b', { y: 3.8 }), box(1.8, 0.7, 5.98, '#c0394b', { y: 4.6 }),
-        box(3.3, 0.2, 6.4, '#5a3a4a', { x: -1.25, y: 4.35, rz: 0.62 }), box(3.3, 0.2, 6.4, '#5a3a4a', { x: 1.25, y: 4.35, rz: -0.62 }),
+        // pitched roof: red gable walls under a darker roof that overhangs a little
+        gable(5, 1.7, 5.98, '#c0394b', { y: 3.8 }),
+        gable(5.6, 1.95, 6.5, '#6b2a3a', { y: 3.72 }).scale(1, 1, 1),
+        box(0.25, 0.2, 6.6, '#4e1f2b', { y: 5.6 }),
         box(2.2, 2.8, 0.1, '#8a2532', { z: 3.02 }), box(2.2, 0.15, 0.12, '#ffffff', { y: 1.4, z: 3.06, rz: 0.9 }), box(2.2, 0.15, 0.12, '#ffffff', { y: 1.4, z: 3.06, rz: -0.9 }), box(1.0, 1.0, 0.1, '#ffffff', { y: 4.3, z: 3.0 })]),
     },
     {

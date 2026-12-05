@@ -32,6 +32,18 @@ export class Scene3D {
   private holeUniform = { value: Array.from({ length: MAX_HOLES }, () => new THREE.Vector3(0, 0, -1)) };
   private holes: HoleView[] = [];
   private stars: THREE.Points | null = null;
+  /** progress ring around the player's hole */
+  private gauge: THREE.Mesh;
+  private gaugeU = {
+    uProgress: { value: 0 },
+    uMarks: { value: new THREE.Vector3(-1, -1, -1) },
+    uColor: { value: new THREE.Color('#4cc3ff') },
+    uColor2: { value: new THREE.Color('#b06bff') },
+  };
+  private gaugeLabel: HTMLDivElement;
+  /** shockwaves from size-ups */
+  private waves: { mesh: THREE.Mesh; t: number; r: number }[] = [];
+  private gaugeFlash = 0;
   private camDist = 20;
   private camTarget = new THREE.Vector3();
   private shake = 0;
@@ -60,6 +72,71 @@ export class Scene3D {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target, this.hemi);
+
+    // a thin ring just outside the rim: fills clockwise from the top, yellow ticks at the star marks
+    const gaugeGeo = new THREE.RingGeometry(1.36, 1.5, 160, 1).rotateX(-Math.PI / 2);
+    this.gauge = new THREE.Mesh(
+      gaugeGeo,
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { ...this.gaugeU, uFlash: { value: 0 } },
+        vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+        fragmentShader: `
+          uniform float uProgress; uniform vec3 uMarks; uniform vec3 uColor; uniform vec3 uColor2; uniform float uFlash; varying vec2 vP;
+          void main(){
+            float a = atan(vP.x, -vP.y);
+            if (a < 0.0) a += 6.2831853;
+            float t = a / 6.2831853;
+            vec4 c = vec4(0.06, 0.05, 0.16, 0.55);
+            if (t < uProgress) c = vec4(mix(uColor, uColor2, t), 1.0);
+            for (int i = 0; i < 3; i++) {
+              float m = uMarks[i];
+              if (m > 0.0 && abs(t - m) < 0.006) c = vec4(t < uProgress ? vec3(1.0) : vec3(1.0, 0.83, 0.3), 1.0);
+            }
+            c.rgb = mix(c.rgb, vec3(1.0), uFlash);
+            c.a = max(c.a, uFlash);
+            gl_FragColor = c;
+          }`,
+      }),
+    );
+    this.gauge.position.y = 0.04;
+    this.gauge.renderOrder = 2;
+    this.gauge.visible = false;
+    this.scene.add(this.gauge);
+    this.gaugeLabel = document.createElement('div');
+    this.gaugeLabel.className = 'gauge-label';
+    this.gaugeLabel.style.display = 'none';
+    labelLayer.appendChild(this.gaugeLabel);
+  }
+
+  /** what the ring around your hole shows: 0..1, star marks (0..1), and the text under it */
+  setGauge(progress: number, marks: number[] | null, text: string): void {
+    this.gaugeU.uProgress.value = Math.max(0, Math.min(1, progress));
+    const m = marks ?? [];
+    this.gaugeU.uMarks.value.set(m[0] ?? -1, m[1] ?? -1, m[2] ?? -1);
+    this.gaugeLabel.textContent = text;
+    this.gauge.visible = true;
+    this.gaugeLabel.style.display = '';
+  }
+
+  /** size-up: a bright shockwave rolls out from the rim and the ring flashes */
+  sizeUp(holeId: number, x: number, z: number, r: number): void {
+    const color = holeId === 0 ? '#9fe8ff' : '#ffffff';
+    const mesh = new THREE.Mesh(
+      new THREE.RingGeometry(1, 1.12, 96).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+    );
+    mesh.position.set(x, 0.06, z);
+    this.scene.add(mesh);
+    this.waves.push({ mesh, t: 0, r });
+    if (holeId === 0) this.gaugeFlash = 1;
+    this.pulse(holeId, 4);
+  }
+
+  hideGauge(): void {
+    this.gauge.visible = false;
+    this.gaugeLabel.style.display = 'none';
   }
 
   resize(w: number, h: number): void {
@@ -272,19 +349,20 @@ export class Scene3D {
     gc.height = 1;
     const g2 = gc.getContext('2d')!;
     const gr = g2.createLinearGradient(0, 0, 256, 0);
-    gr.addColorStop(0, 'rgba(255,255,255,0.55)');
+    gr.addColorStop(0, 'rgba(255,255,255,0.5)');
+    gr.addColorStop(0.35, 'rgba(255,255,255,0.18)');
     gr.addColorStop(1, 'rgba(255,255,255,0)');
     g2.fillStyle = gr;
     g2.fillRect(0, 0, 256, 1);
-    const glowGeo = new THREE.RingGeometry(1.05, 1.5, 96, 1);
+    const glowGeo = new THREE.RingGeometry(1.05, 1.32, 96, 1);
     // map the ring's radius onto the gradient
     const uv = glowGeo.attributes.uv;
     const p = glowGeo.attributes.position;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (Math.hypot(p.getX(i), p.getY(i)) - 1.05) / 0.45, 0.5);
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (Math.hypot(p.getX(i), p.getY(i)) - 1.05) / 0.27, 0.5);
     glowGeo.rotateX(-Math.PI / 2);
     const glow = new THREE.Mesh(
       glowGeo,
-      new THREE.MeshBasicMaterial({ color: h.color, map: new THREE.CanvasTexture(gc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ color: h.color, map: new THREE.CanvasTexture(gc), transparent: true, depthWrite: false }),
     );
     glow.position.y = 0.02;
     group.add(wall, rim, glow);
@@ -321,18 +399,19 @@ export class Scene3D {
       let tilt = ob.tilt;
       let ax = ob.tz;
       let az = -ob.tx;
+      let sink = 0;
       if (ob.state === 0 && ob.wobble > 0) {
-        // too big: a little shake on the rim
-        tilt = Math.sin(performance.now() / 40 + ob.id) * 0.06 * (ob.wobble / 0.25);
-        ax = 1;
-        az = 0;
+        // too big: it leans into the hole, sinks a little and shakes
+        const k = ob.wobble / 0.25;
+        tilt = (0.16 + Math.sin(performance.now() / 45 + ob.id) * 0.05) * k;
+        sink = -0.25 * k;
       }
       if (tilt !== 0) {
         this.tmpV.set(ax, 0, az).normalize();
         this.tmpQ2.setFromAxisAngle(this.tmpV, tilt);
         this.tmpQ.premultiply(this.tmpQ2);
       }
-      this.tmpV.set(ob.x, ob.y, ob.z);
+      this.tmpV.set(ob.x, ob.y + sink, ob.z);
       this.tmpM.compose(this.tmpV, this.tmpQ, this.tmpS);
     }
     mesh.setMatrixAt(s.index, this.tmpM);
@@ -396,12 +475,42 @@ export class Scene3D {
     sc.far = box * 5;
     sc.updateProjectionMatrix();
 
-    // name tags in races
+    // size-up shockwaves
+    for (const wv of this.waves) {
+      wv.t += dt / 0.7;
+      const s = wv.r * (1 + wv.t * 1.6);
+      wv.mesh.scale.set(s, 1, s);
+      (wv.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - wv.t);
+      if (wv.t >= 1) {
+        this.scene.remove(wv.mesh);
+        wv.mesh.geometry.dispose();
+      }
+    }
+    this.waves = this.waves.filter((wv) => wv.t < 1);
+    this.gaugeFlash = Math.max(0, this.gaugeFlash - dt * 2.5);
+    ((this.gauge.material as THREE.ShaderMaterial).uniforms.uFlash as { value: number }).value = this.gaugeFlash;
+
+    // the progress ring rides on the player's hole
     const w = this.renderer.domElement.clientWidth;
     const hgt = this.renderer.domElement.clientHeight;
+    const pv = this.holes[0];
+    if (pv && this.gauge.visible) {
+      const r = p.r * (1 + pv.pulse * 0.06);
+      this.gauge.position.x = p.x;
+      this.gauge.position.z = p.z;
+      this.gauge.scale.set(r, 1, r);
+      this.tmpV.set(p.x, 0, p.z + r * 1.7 + 0.3).project(this.camera);
+      this.gaugeLabel.style.transform = `translate(${((this.tmpV.x + 1) / 2) * w}px, ${((1 - this.tmpV.y) / 2) * hgt}px) translate(-50%, 0)`;
+      this.gaugeLabel.style.visibility = p.down > 0 ? 'hidden' : '';
+    }
+
+    // name tags in races
     game.holes.forEach((h, i) => {
       const lab = this.holes[i].label;
-      if (!lab) return;
+      if (!lab || i === 0) {
+        if (lab) lab.style.display = 'none';
+        return;
+      }
       this.tmpV.set(h.x, 0, h.z + h.r + 0.6).project(this.camera);
       lab.style.display = h.down > 0 || this.tmpV.z > 1 ? 'none' : '';
       lab.style.transform = `translate(${((this.tmpV.x + 1) / 2) * w}px, ${((1 - this.tmpV.y) / 2) * hgt}px) translate(-50%, 0)`;

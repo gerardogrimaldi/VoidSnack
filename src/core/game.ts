@@ -42,6 +42,8 @@ export interface Hole {
   r: number;
   /** total value eaten (sets the size) */
   eaten: number;
+  /** size step (0 = starting size) */
+  size: number;
   /** score shown in races (eaten, plus holes swallowed) */
   score: number;
   /** seconds until it comes back after being swallowed (0 = alive) */
@@ -55,13 +57,32 @@ export interface Hole {
 export type GameEvent =
   | { type: 'eat'; hole: number; obj: number; value: number; x: number; z: number }
   | { type: 'gulp'; hole: number; victim: number }
-  | { type: 'grow'; hole: number; r: number }
+  | { type: 'grow'; hole: number; size: number }
   | { type: 'end' };
 
 export const START_R = 0.85;
 /** hole radius from what it has eaten */
 export function radiusFor(eaten: number): number {
   return START_R + 0.08 * Math.sqrt(eaten);
+}
+
+/** the hole grows in steps: food needed to reach size step k */
+export function sizeThreshold(k: number): number {
+  return k <= 0 ? 0 : Math.round(7 * Math.pow(k, 1.8));
+}
+
+/** which size step this much food buys */
+export function sizeLevel(eaten: number): number {
+  let k = 0;
+  while (eaten >= sizeThreshold(k + 1)) k++;
+  return k;
+}
+
+/** how far into the current size step (0..1): what the ring around the hole shows */
+export function sizeProgress(eaten: number): number {
+  const k = sizeLevel(eaten);
+  const a = sizeThreshold(k);
+  return (eaten - a) / (sizeThreshold(k + 1) - a);
 }
 
 const CELL = 4;
@@ -112,7 +133,7 @@ export class Game {
   }
 
   private makeHole(id: number, name: string, color: string, bot: boolean, x: number, z: number): Hole {
-    return { id, name, color, bot, x, z, vx: 0, vz: 0, r: START_R, eaten: 0, score: 0, down: 0, aimX: x, aimZ: z, think: 0 };
+    return { id, name, color, bot, x, z, vx: 0, vz: 0, r: START_R, eaten: 0, size: 0, score: 0, down: 0, aimX: x, aimZ: z, think: 0 };
   }
 
   private key(x: number, z: number): number {
@@ -179,9 +200,14 @@ export class Game {
       h.vz += (iz * sp - h.vz) * k;
       h.x = Math.max(-half + h.r, Math.min(half - h.r, h.x + h.vx * dt));
       h.z = Math.max(-half + h.r, Math.min(half - h.r, h.z + h.vz * dt));
-      // grow smoothly toward the size it has earned
-      const target = radiusFor(h.eaten);
-      h.r += (target - h.r) * (1 - Math.exp(-dt * 4));
+      // a full ring of food buys the next size step: the hole swells up to it
+      const lvl = sizeLevel(h.eaten);
+      if (lvl > h.size) {
+        h.size = lvl;
+        this.events.push({ type: 'grow', hole: h.id, size: lvl });
+      }
+      const target = radiusFor(sizeThreshold(h.size));
+      h.r += (target - h.r) * (1 - Math.exp(-dt * 6));
 
       // anything small enough over the hole starts to tip in
       for (const ob of this.near(h.x, h.z, h.r, buf)) {
@@ -194,8 +220,12 @@ export class Game {
           const dd = d || 1;
           ob.tx = (h.x - ob.x) / dd;
           ob.tz = (h.z - ob.z) / dd;
-        } else if (d < h.r) {
-          ob.wobble = 0.25; // too big: it shakes on the rim
+        } else if (d < h.r + ob.r * 0.5) {
+          // too big: it leans into the hole and shakes, but can't fall in yet
+          ob.wobble = 0.25;
+          const dd = d || 1;
+          ob.tx = (h.x - ob.x) / dd;
+          ob.tz = (h.z - ob.z) / dd;
         }
       }
     }
@@ -262,7 +292,8 @@ export class Game {
     h.x = best.x;
     h.z = best.z;
     h.vx = h.vz = 0;
-    h.r = radiusFor(h.eaten);
+    h.size = sizeLevel(h.eaten);
+    h.r = radiusFor(sizeThreshold(h.size));
     h.down = 0;
   }
 

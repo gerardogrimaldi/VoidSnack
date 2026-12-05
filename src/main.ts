@@ -1,5 +1,5 @@
 import './style.css';
-import { Game } from './core/game.ts';
+import { Game, sizeProgress } from './core/game.ts';
 import { LEVELS, RACE, loadSave, starsFor, unlocked, writeSave } from './core/levels.ts';
 import type { LevelDef } from './core/levels.ts';
 import { Scene3D } from './render/scene.ts';
@@ -22,6 +22,7 @@ app.innerHTML = `
     <div class="clock" id="clock">0:00</div>
   </div>
   <div id="board" class="board"></div>
+  <div id="sizeup" class="sizeup"></div>
 
   <div id="menu" class="screen show">
     <div class="menu-inner">
@@ -316,6 +317,16 @@ function popup(x: number, z: number, text: string, color: string): void {
   setTimeout(() => d.remove(), 900);
 }
 
+// ---- size-up banner ----
+
+function sizeBanner(size: number): void {
+  const b = $('sizeup');
+  b.innerHTML = `<b>SIZE UP!</b><span>Size ${size}</span>`;
+  b.classList.remove('show');
+  void b.offsetWidth;
+  b.classList.add('show');
+}
+
 // ---- loop ----
 
 let last = performance.now();
@@ -338,6 +349,14 @@ function frame(t: number): void {
         const b = game.holes[e.victim];
         popup(b.x, b.z, `${a.name} ate ${b.name}!`, a.color);
         view.shakeCamera(0.8);
+      } else if (e.type === 'grow') {
+        const h = game.holes[e.hole];
+        view.sizeUp(e.hole, h.x, h.z, h.r);
+        if (e.hole === 0) {
+          sizeBanner(e.size + 1);
+          view.shakeCamera(0.5);
+          navigator.vibrate?.([30, 40, 30]);
+        }
       } else if (e.type === 'end') finish();
     }
     // HUD
@@ -346,10 +365,12 @@ function frame(t: number): void {
     if (mode?.kind === 'level') {
       $('fill').style.width = `${Math.min(100, game.progress * 100)}%`;
       $('pct').textContent = `${Math.round(game.progress * 100)}%`;
+      view.setGauge(sizeProgress(game.player.eaten), null, `Size ${game.player.size + 1}`);
     } else {
       const ranked = [...game.holes].sort((a, b) => b.score - a.score);
       $('fill').style.width = `${Math.min(100, (game.player.score / Math.max(1, ranked[0].score)) * 100)}%`;
       $('pct').textContent = `#${ranked.indexOf(game.player) + 1}`;
+      view.setGauge(sizeProgress(game.player.eaten), null, `Size ${game.player.size + 1}`);
       $('board').innerHTML = ranked
         .map((h, i) => `<div class="${h.bot ? '' : 'me'}"><span>${i + 1}</span><i style="background:${h.color}"></i>${h.name}<b>${Math.round(h.score)}</b></div>`)
         .join('');
@@ -364,10 +385,9 @@ const params = new URLSearchParams(location.search);
 const qLevel = Number(params.get('level'));
 const qRace = params.get('race') as WorldId | null;
 if (qLevel && LEVELS[qLevel - 1]) startLevel(LEVELS[qLevel - 1]);
-
 else if (qRace && WORLDS[qRace]) startRace(qRace);
+else show('menu');
 // ?grow=300 starts the player already big (testing)
 const started = game as Game | null;
 if (started && Number(params.get('grow'))) started.player.eaten = Number(params.get('grow'));
-else show('menu');
 requestAnimationFrame(frame);

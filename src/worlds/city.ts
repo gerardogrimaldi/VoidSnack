@@ -83,10 +83,10 @@ export const CITY: WorldDef = {
           wheel(0.45, 0.32, { x: -1.32, z: -1.9 }), wheel(0.45, 0.32, { x: 1.0, z: -1.9 }),
         ]),
     },
-    { id: 'house_red', r: 2.3, h: 4.3, value: 60, build: house('#f6e6c8', '#d9534f') },
-    { id: 'house_blue', r: 2.3, h: 4.3, value: 60, build: house('#e6f0ff', '#4a74c9') },
+    { id: 'house_red', r: 2.15, h: 4.3, value: 60, build: house('#f6e6c8', '#d9534f') },
+    { id: 'house_blue', r: 2.15, h: 4.3, value: 60, build: house('#e6f0ff', '#4a74c9') },
     {
-      id: 'shop', r: 2.8, h: 3.6, value: 80,
+      id: 'shop', r: 2.6, h: 3.6, value: 80,
       build: () =>
         merge([
           box(4, 3.2, 3.4, '#ffd9b8'),
