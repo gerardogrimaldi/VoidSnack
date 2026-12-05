@@ -70,7 +70,7 @@ export function ring(r: number, tube: number, color: string, p: Place = {}, seg 
   return place(paint(g, color), p);
 }
 
-/** a wheel lying on its side: axis along X */
+/** a wheel lying on its side (axis along X), centered on p.x: put left and right wheels at -x and +x */
 export function wheel(r: number, w: number, p: Place = {}): Part[] {
   return [cyl(r, r, w, '#22232e', { ...p, rz: Math.PI / 2, y: (p.y ?? r), x: (p.x ?? 0) + w / 2 }, 14), cyl(r * 0.55, r * 0.55, w * 1.05, '#c9ccd8', { ...p, rz: Math.PI / 2, y: (p.y ?? r), x: (p.x ?? 0) + (w * 1.05) / 2 }, 10)];
 }

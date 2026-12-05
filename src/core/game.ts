@@ -124,12 +124,30 @@ export class Game {
       if (list) list.push(ob);
       else this.grid.set(key, [ob]);
     }
-    this.holes = [this.makeHole(0, 'You', '#4cc3ff', false, 0, 0)];
+    const [px, pz] = this.openSpot(0, 0);
+    this.holes = [this.makeHole(0, 'You', '#4cc3ff', false, px, pz)];
     for (let i = 0; i < o.bots; i++) {
       const a = (i / o.bots) * Math.PI * 2 + 0.6;
       const d = this.size * 0.3;
-      this.holes.push(this.makeHole(i + 1, BOT_NAMES[i % BOT_NAMES.length], BOT_COLORS[i % BOT_COLORS.length], true, Math.cos(a) * d, Math.sin(a) * d));
+      const [bx, bz] = this.openSpot(Math.cos(a) * d, Math.sin(a) * d);
+      this.holes.push(this.makeHole(i + 1, BOT_NAMES[i % BOT_NAMES.length], BOT_COLORS[i % BOT_COLORS.length], true, bx, bz));
     }
+  }
+
+  /** the nearest spot to (x, z) with nothing big around, so a hole never starts inside a building */
+  private openSpot(x: number, z: number): [number, number] {
+    const clear = (cx: number, cz: number) =>
+      this.near(cx, cz, 3, []).every((o) => o.r < START_R * 0.8 || Math.hypot(o.x - cx, o.z - cz) > o.r + START_R + 1.2);
+    for (let ring = 0; ring < 30; ring++) {
+      const steps = Math.max(1, ring * 6);
+      for (let k = 0; k < steps; k++) {
+        const a = (k / steps) * Math.PI * 2;
+        const cx = x + Math.cos(a) * ring * 1.5;
+        const cz = z + Math.sin(a) * ring * 1.5;
+        if (Math.abs(cx) < this.size / 2 - 2 && Math.abs(cz) < this.size / 2 - 2 && clear(cx, cz)) return [cx, cz];
+      }
+    }
+    return [x, z];
   }
 
   private makeHole(id: number, name: string, color: string, bot: boolean, x: number, z: number): Hole {

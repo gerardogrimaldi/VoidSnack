@@ -14,8 +14,8 @@ export interface LevelDef {
 }
 
 export const LEVELS: LevelDef[] = [
-  { id: 1, world: 'city', name: 'Main Street', seed: 11, size: 48, time: 90, stars: [0.35, 0.55, 0.75] },
-  { id: 2, world: 'city', name: 'Downtown', seed: 12, size: 70, time: 110, stars: [0.35, 0.55, 0.75] },
+  { id: 1, world: 'city', name: 'Main Street', seed: 11, size: 48, time: 90, stars: [0.3, 0.5, 0.7] },
+  { id: 2, world: 'city', name: 'Downtown', seed: 12, size: 70, time: 130, stars: [0.3, 0.5, 0.7] },
   { id: 3, world: 'city', name: 'Skyline', seed: 13, size: 92, time: 130, stars: [0.35, 0.55, 0.75] },
   { id: 4, world: 'picnic', name: 'Snack Time', seed: 21, size: 44, time: 90, stars: [0.35, 0.55, 0.75] },
   { id: 5, world: 'picnic', name: 'Big Picnic', seed: 22, size: 62, time: 110, stars: [0.35, 0.55, 0.75] },
