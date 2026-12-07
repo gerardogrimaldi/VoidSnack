@@ -266,37 +266,76 @@ export class Scene3D {
     c.width = c.height = res;
     const ctx = c.getContext('2d')!;
     const X = (x: number) => (x + ext / 2) * px;
-    ctx.fillStyle = world.ground;
-    ctx.fillRect(0, 0, res, res);
-    // fine speckle so the ground doesn't look flat
+    // two layers: the colors, and a height map (grey = flat, lighter = raised) that the light reads as relief
+    const hc = document.createElement('canvas');
+    hc.width = hc.height = res;
+    const hx = hc.getContext('2d')!;
+    hx.fillStyle = '#808080';
+    hx.fillRect(0, 0, res, res);
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const isWater = (col: string) => {
+      const v = new THREE.Color(col);
+      return v.b > 0.75 && v.b > v.r + 0.2 && v.b > v.g;
+    };
+    const shade = (col: string, k: number) => {
+      const v = new THREE.Color(col);
+      return k > 0 ? v.lerp(new THREE.Color('#ffffff'), k).getStyle() : v.multiplyScalar(1 + k).getStyle();
+    };
+
+    // base with soft patches of lighter and deeper tones, so big areas never look flat
+    ctx.fillStyle = world.ground;
+    ctx.fillRect(0, 0, res, res);
+    ctx.filter = `blur(${px * 2.5}px)`;
+    for (let i = 0; i < 70; i++) {
+      ctx.fillStyle = rnd() < 0.5 ? shade(world.ground, 0.16) : shade(world.ground, -0.12);
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      ctx.arc(rnd() * res, rnd() * res, px * (3 + rnd() * 7), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.filter = 'none';
+    ctx.globalAlpha = 1;
+    // fine grain
     ctx.fillStyle = world.speckle;
     for (let i = 0; i < 26000; i++) {
-      ctx.globalAlpha = 0.25 + rnd() * 0.5;
-      ctx.fillRect(rnd() * res, rnd() * res, 1 + rnd() * 2.5, 1 + rnd() * 2.5);
+      ctx.globalAlpha = 0.2 + rnd() * 0.4;
+      ctx.fillRect(rnd() * res, rnd() * res, 1 + rnd() * 2, 1 + rnd() * 2);
     }
     ctx.globalAlpha = 1;
-    // little grass / grain strokes everywhere (shapes paint over them)
-    ctx.lineCap = 'round';
-    ctx.lineWidth = Math.max(1, px * 0.06);
-    for (let i = 0; i < (world.starry ? 0 : 9000); i++) {
-      const gx = rnd() * res;
-      const gy = rnd() * res;
-      ctx.strokeStyle = rnd() < 0.7 ? world.speckle : 'rgba(255,255,255,0.35)';
-      ctx.globalAlpha = 0.5;
-      ctx.beginPath();
-      ctx.moveTo(gx, gy);
-      ctx.lineTo(gx + (rnd() - 0.5) * px * 0.15, gy - px * (0.2 + rnd() * 0.2));
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    if (world.starry) {
-      for (let i = 0; i < 600; i++) {
-        const r = px * (0.2 + rnd() * 0.6);
+    if (!world.starry) {
+      // grass blades: colored strokes plus a matching bump so they catch the light
+      ctx.lineCap = hx.lineCap = 'round';
+      ctx.lineWidth = hx.lineWidth = Math.max(1.2, px * 0.07);
+      for (let i = 0; i < 7000; i++) {
+        // a tuft: three short blades fanning out
+        const gx = rnd() * res;
+        const gy = rnd() * res;
+        const light = rnd() < 0.25;
+        ctx.strokeStyle = light ? shade(world.ground, 0.22) : shade(world.speckle, -0.18);
+        ctx.globalAlpha = light ? 0.45 : 0.6;
+        for (let k = -1; k <= 1; k++) {
+          const dx = (k * 0.07 + (rnd() - 0.5) * 0.04) * px;
+          const dy = -px * (0.12 + rnd() * 0.1) * (k === 0 ? 1.2 : 0.9);
+          ctx.beginPath();
+          ctx.moveTo(gx, gy);
+          ctx.lineTo(gx + dx, gy + dy);
+          ctx.stroke();
+          hx.strokeStyle = 'rgba(255,255,255,0.4)';
+          hx.beginPath();
+          hx.moveTo(gx, gy);
+          hx.lineTo(gx + dx, gy + dy);
+          hx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+    } else {
+      // moon dust: little craters with a lit rim
+      for (let i = 0; i < 700; i++) {
+        const r = px * (0.2 + rnd() * 0.7);
         const cx2 = rnd() * res;
         const cy2 = rnd() * res;
-        ctx.fillStyle = 'rgba(40,38,60,0.18)';
+        ctx.fillStyle = 'rgba(40,38,60,0.2)';
         ctx.beginPath();
         ctx.arc(cx2, cy2, r, 0, Math.PI * 2);
         ctx.fill();
@@ -304,66 +343,196 @@ export class Scene3D {
         ctx.beginPath();
         ctx.arc(cx2 - r * 0.15, cy2 - r * 0.2, r * 0.8, 0, Math.PI * 2);
         ctx.fill();
+        hx.lineWidth = r * 0.35;
+        hx.strokeStyle = 'rgba(255,255,255,0.5)';
+        hx.beginPath();
+        hx.arc(cx2, cy2, r, 0, Math.PI * 2);
+        hx.stroke();
+        hx.fillStyle = 'rgba(0,0,0,0.35)';
+        hx.beginPath();
+        hx.arc(cx2, cy2, r * 0.8, 0, Math.PI * 2);
+        hx.fill();
       }
     }
-    // every painted shape casts a soft shadow, so paths and blocks look laid on top
-    ctx.shadowColor = 'rgba(30,40,20,0.22)';
-    ctx.shadowBlur = px * 0.5;
-    ctx.shadowOffsetY = px * 0.15;
-    for (const s of shapes) {
-      if (s.t === 'rect') {
-        ctx.fillStyle = s.color;
+
+    const path = (sh: GroundShape) => {
+      const p = new Path2D();
+      if (sh.t === 'rect') p.roundRect(X(sh.x - sh.w / 2), X(sh.z - sh.d / 2), sh.w * px, sh.d * px, (sh.round ?? 0) * px);
+      else if (sh.t === 'circle') p.arc(X(sh.x), X(sh.z), sh.r * px, 0, Math.PI * 2);
+      return p;
+    };
+    for (const sh of shapes) {
+      if (sh.t === 'rect' || sh.t === 'circle') {
+        const p = path(sh);
+        const water = isWater(sh.color);
+        if (water) {
+          // ponds: deeper in the middle, a bright shore line and a soft sheen
+          const cx2 = sh.t === 'circle' ? X(sh.x) : X(sh.x);
+          const cy2 = sh.t === 'circle' ? X(sh.z) : X(sh.z);
+          const rad = sh.t === 'circle' ? sh.r * px : (Math.max(sh.w, sh.d) * px) / 2;
+          const g = ctx.createRadialGradient(cx2, cy2, 0, cx2, cy2, rad);
+          g.addColorStop(0, shade(sh.color, -0.25));
+          g.addColorStop(0.75, sh.color);
+          g.addColorStop(1, shade(sh.color, 0.35));
+          ctx.fillStyle = g;
+          ctx.fill(p);
+          ctx.save();
+          ctx.clip(p);
+          ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+          ctx.lineWidth = px * 0.15;
+          for (let k = 0; k < 4; k++) {
+            ctx.beginPath();
+            ctx.arc(cx2 - rad * 0.2, cy2 - rad * 0.25, rad * (0.25 + k * 0.12), Math.PI * 1.1, Math.PI * 1.6);
+            ctx.stroke();
+          }
+          ctx.restore();
+          hx.fillStyle = 'rgba(0,0,0,0.5)';
+          hx.filter = `blur(${px * 0.4}px)`;
+          hx.fill(p);
+          hx.filter = 'none';
+          continue;
+        }
+        // soft contact shadow, the fill, then a lit rim along the top-left edges
+        ctx.save();
+        ctx.shadowColor = 'rgba(30,40,20,0.28)';
+        ctx.shadowBlur = px * 0.6;
+        ctx.shadowOffsetY = px * 0.18;
+        ctx.fillStyle = sh.color;
+        ctx.fill(p);
+        ctx.restore();
+        ctx.save();
+        ctx.clip(p);
+        ctx.strokeStyle = shade(sh.color, 0.3);
+        ctx.lineWidth = px * 0.35;
+        ctx.translate(px * 0.08, px * 0.1);
+        ctx.stroke(p);
+        ctx.restore();
+        // asphalt and paving get a little grit
+        const v = new THREE.Color(sh.color);
+        if (v.r + v.g + v.b < 1.2 || Math.abs(v.r - v.g) < 0.05) {
+          ctx.save();
+          ctx.clip(p);
+          for (let k = 0; k < (sh.t === 'rect' ? (sh.w * sh.d) / 2 : sh.r * sh.r * 1.5); k++) {
+            ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
+            const bx = sh.t === 'rect' ? X(sh.x - sh.w / 2) + rnd() * sh.w * px : X(sh.x) + (rnd() - 0.5) * 2 * sh.r * px;
+            const by = sh.t === 'rect' ? X(sh.z - sh.d / 2) + rnd() * sh.d * px : X(sh.z) + (rnd() - 0.5) * 2 * sh.r * px;
+            ctx.fillRect(bx, by, 2, 2);
+          }
+          ctx.restore();
+        }
+        hx.save();
+        hx.filter = `blur(${px * 0.5}px)`;
+        hx.strokeStyle = 'rgba(0,0,0,0.25)';
+        hx.lineWidth = px * 0.5;
+        hx.stroke(p);
+        hx.restore();
+        // raised a little in the height map, with soft edges (stacks: a block on asphalt sits higher)
+        hx.filter = `blur(${px * 0.25}px)`;
+        hx.fillStyle = 'rgba(255,255,255,0.3)';
+        hx.fill(p);
+        hx.filter = 'none';
+      } else if (sh.t === 'line') {
+        ctx.strokeStyle = sh.color;
+        ctx.lineWidth = sh.width * px;
+        ctx.lineCap = 'butt';
+        ctx.setLineDash(sh.dash ? [sh.dash * px, sh.dash * px] : []);
         ctx.beginPath();
-        ctx.roundRect(X(s.x - s.w / 2), X(s.z - s.d / 2), s.w * px, s.d * px, (s.round ?? 0) * px);
-        ctx.fill();
-      } else if (s.t === 'circle') {
-        ctx.fillStyle = s.color;
-        ctx.beginPath();
-        ctx.arc(X(s.x), X(s.z), s.r * px, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (s.t === 'line') {
-        ctx.strokeStyle = s.color;
-        ctx.lineWidth = s.width * px;
-        ctx.setLineDash(s.dash ? [s.dash * px, s.dash * px] : []);
-        ctx.beginPath();
-        ctx.moveTo(X(s.x1), X(s.z1));
-        ctx.lineTo(X(s.x2), X(s.z2));
+        ctx.moveTo(X(sh.x1), X(sh.z1));
+        ctx.lineTo(X(sh.x2), X(sh.z2));
         ctx.stroke();
+        if (!sh.dash && sh.width > 1) {
+          // dirt and stone paths: pebbles and a slightly sunken bed
+          hx.strokeStyle = 'rgba(0,0,0,0.25)';
+          hx.lineWidth = sh.width * px * 0.9;
+          hx.filter = `blur(${px * 0.3}px)`;
+          hx.beginPath();
+          hx.moveTo(X(sh.x1), X(sh.z1));
+          hx.lineTo(X(sh.x2), X(sh.z2));
+          hx.stroke();
+          hx.filter = 'none';
+          const len = Math.hypot(sh.x2 - sh.x1, sh.z2 - sh.z1);
+          for (let k = 0; k < len * sh.width * 1.5; k++) {
+            const t = rnd();
+            const off = (rnd() - 0.5) * sh.width * 0.9;
+            const nx = -(sh.z2 - sh.z1) / len, nz = (sh.x2 - sh.x1) / len;
+            const qx = X(sh.x1 + (sh.x2 - sh.x1) * t + nx * off);
+            const qy = X(sh.z1 + (sh.z2 - sh.z1) * t + nz * off);
+            ctx.fillStyle = rnd() < 0.5 ? shade(sh.color, 0.1) : shade(sh.color, -0.1);
+            ctx.beginPath();
+            ctx.arc(qx, qy, px * (0.05 + rnd() * 0.08), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (sh.width < 1 && !sh.dash) {
+          // crop furrows: a dark groove with a lit ridge beside it
+          hx.strokeStyle = 'rgba(0,0,0,0.4)';
+          hx.lineWidth = sh.width * px;
+          hx.beginPath();
+          hx.moveTo(X(sh.x1), X(sh.z1));
+          hx.lineTo(X(sh.x2), X(sh.z2));
+          hx.stroke();
+        }
         ctx.setLineDash([]);
       } else {
-        const nx = Math.round(s.w / s.cell);
-        const nz = Math.round(s.d / s.cell);
+        // picnic blankets: checks, a woven texture and a soft shadow underneath
+        const nx = Math.round(sh.w / sh.cell);
+        const nz = Math.round(sh.d / sh.cell);
+        const x0 = X(sh.x - sh.w / 2), z0 = X(sh.z - sh.d / 2);
+        ctx.save();
+        ctx.shadowColor = 'rgba(30,40,20,0.3)';
+        ctx.shadowBlur = px * 0.7;
+        ctx.shadowOffsetY = px * 0.2;
+        ctx.fillStyle = sh.c2;
+        ctx.fillRect(x0, z0, nx * sh.cell * px, nz * sh.cell * px);
+        ctx.restore();
         for (let i = 0; i < nx; i++) {
           for (let j = 0; j < nz; j++) {
-            ctx.fillStyle = (i + j) % 2 ? s.c1 : s.c2;
-            ctx.fillRect(X(s.x - s.w / 2 + i * s.cell), X(s.z - s.d / 2 + j * s.cell), s.cell * px + 0.5, s.cell * px + 0.5);
+            ctx.fillStyle = (i + j) % 2 ? sh.c1 : sh.c2;
+            ctx.fillRect(x0 + i * sh.cell * px, z0 + j * sh.cell * px, sh.cell * px + 0.5, sh.cell * px + 0.5);
           }
         }
+        ctx.strokeStyle = 'rgba(0,0,0,0.06)';
+        ctx.lineWidth = 1;
+        for (let k = 0; k < nx * sh.cell * px; k += 3) {
+          ctx.beginPath();
+          ctx.moveTo(x0 + k, z0);
+          ctx.lineTo(x0 + k, z0 + nz * sh.cell * px);
+          ctx.stroke();
+        }
+        hx.fillStyle = 'rgba(255,255,255,0.18)';
+        hx.fillRect(x0, z0, nx * sh.cell * px, nz * sh.cell * px);
       }
     }
-    ctx.shadowColor = 'transparent';
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
-    // the map's edge: a sandy beach (a grey rim on the moon) with a soft inner line
+    // the map's edge: a sandy beach (a grey rim on the moon), sand grain and a crisp curb
     const beach = world.starry ? '#8d8ba3' : '#f6e3b4';
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, res, res);
-    ctx.roundRect(X(-size / 2), X(-size / 2), size * px, size * px, 2.5 * px);
+    const inner = new Path2D();
+    inner.roundRect(X(-size / 2), X(-size / 2), size * px, size * px, 2.5 * px);
+    const outside = new Path2D();
+    outside.rect(0, 0, res, res);
+    outside.addPath(inner);
     ctx.fillStyle = beach;
-    ctx.fill('evenodd');
+    ctx.fill(outside, 'evenodd');
+    ctx.save();
+    ctx.clip(outside, 'evenodd');
+    for (let k = 0; k < 9000; k++) {
+      ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.35)' : 'rgba(150,110,60,0.15)';
+      ctx.fillRect(rnd() * res, rnd() * res, 2, 2);
+    }
     ctx.restore();
-    // a crisp curb where the play area meets the beach
+    hx.fillStyle = '#808080';
+    hx.fill(outside, 'evenodd');
     ctx.strokeStyle = world.starry ? 'rgba(255,255,255,0.25)' : '#fff7e0';
     ctx.lineWidth = px * 0.35;
-    ctx.beginPath();
-    ctx.roundRect(X(-size / 2), X(-size / 2), size * px, size * px, 2.5 * px);
-    ctx.stroke();
+    ctx.stroke(inner);
+    hx.strokeStyle = 'rgba(255,255,255,0.5)';
+    hx.lineWidth = px * 0.35;
+    hx.stroke(inner);
 
+    const bump = new THREE.CanvasTexture(hc);
+    bump.anisotropy = 4;
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-    const mat = new THREE.MeshStandardMaterial({ map: tex, color: '#f0f0ea', roughness: 0.95, metalness: 0 });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, bumpMap: bump, bumpScale: 5, color: '#f0f0ea', roughness: 0.92, metalness: 0 });
     const holes = this.holeUniform;
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uHoles = holes;
