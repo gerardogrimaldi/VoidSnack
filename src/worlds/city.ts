@@ -1,6 +1,6 @@
 // Cozy toy city: street props → cars → houses → towers.
 import { mulberry32, pick } from '../core/rng.ts';
-import { ball, box, cone, cyl, merge, wheel, windows } from './geo.ts';
+import { ball, box, cone, cyl, merge, ring, wheel, windows } from './geo.ts';
 import type { GroundShape, KindSpec, Layout, Placement, WorldDef } from './types.ts';
 
 function car(body: string, roof: string): () => ReturnType<typeof merge> {
@@ -121,6 +121,39 @@ export const CITY: WorldDef = {
           ball(0.18, '#ff4d5e', { y: 18.8 }),
         ]),
     },
+    {
+      id: 'bike', r: 0.55, h: 0.9, value: 2,
+      build: () => merge([
+        ring(0.32, 0.04, '#2a2b38', { y: 0.34, z: 0.5, ry: Math.PI / 2 }), ring(0.32, 0.04, '#2a2b38', { y: 0.34, z: -0.5, ry: Math.PI / 2 }),
+        box(0.06, 0.06, 0.95, '#3cc4b0', { y: 0.55, rx: 0.15 }), box(0.06, 0.5, 0.06, '#3cc4b0', { y: 0.34, z: -0.15 }),
+        box(0.22, 0.06, 0.3, '#2a2b38', { y: 0.85, z: -0.15 }), box(0.5, 0.05, 0.05, '#c9ccd8', { y: 0.85, z: 0.45 }),
+      ]),
+    },
+    {
+      id: 'planter', r: 0.55, h: 0.8, value: 2.5,
+      build: () => merge([
+        box(0.95, 0.45, 0.6, '#d98e5a'), box(0.85, 0.08, 0.5, '#6b4a2a', { y: 0.42 }),
+        ...[[-0.3, 0], [0, 0.1], [0.3, -0.05], [-0.12, -0.12], [0.18, 0.15]].map(([x, z], i) => ball(0.13, ['#ff6f91', '#ffd34d', '#ffffff', '#b28dff', '#ff8a3d'][i], { x, y: 0.62, z })),
+        ...[[-0.2, 0.1], [0.12, -0.1], [0.35, 0.12]].map(([x, z]) => ball(0.12, '#4fb35a', { x, y: 0.55, z }, 1, 0.7, 1)),
+      ]),
+    },
+    {
+      id: 'icecart', r: 1.1, h: 2.4, value: 9, metal: true,
+      build: () => merge([
+        box(1.6, 0.9, 0.9, '#ffffff', { y: 0.35 }), box(1.62, 0.25, 0.92, '#ff8ab5', { y: 0.95 }),
+        ...[-0.4, 0, 0.4].map((x, i) => ball(0.14, ['#ffe3a3', '#ff8ab5', '#9be3c8'][i], { x, y: 1.32 })),
+        wheel(0.3, 0.12, { x: -0.86, z: 0 }), wheel(0.3, 0.12, { x: 0.74, z: 0 }),
+        cyl(0.04, 0.04, 1.4, '#c9ccd8', { y: 1.1, x: 0.6 }), cone(0.9, 0.45, '#7fd4ff', { y: 2.15, x: 0.6 }, 8), ball(0.07, '#ffffff', { y: 2.62, x: 0.6 }),
+      ]),
+    },
+    {
+      id: 'fountain', r: 2.1, h: 2.6, value: 34,
+      build: () => merge([
+        cyl(2.0, 2.0, 0.5, '#d9d2c3', {}, 32), cyl(1.75, 1.75, 0.52, '#6fc8ff', {}, 32),
+        cyl(0.35, 0.45, 1.2, '#d9d2c3', { y: 0.5 }, 16), cyl(0.95, 0.75, 0.25, '#d9d2c3', { y: 1.6 }, 24), cyl(0.8, 0.8, 0.27, '#8fdcff', { y: 1.6 }, 24),
+        cyl(0.15, 0.2, 0.6, '#d9d2c3', { y: 1.85 }, 12), ball(0.32, '#bfeeff', { y: 2.45 }, 1, 0.8, 1),
+      ]),
+    },
   ] as KindSpec[],
 
   layout(seed: number, size: number): Layout {
@@ -129,6 +162,9 @@ export const CITY: WorldDef = {
     const out: Placement[] = [];
     const ground: GroundShape[] = [];
     const add = (id: string, x: number, z: number, rot = rng() * Math.PI * 2) => out.push({ kind: K(id), x, z, rot });
+    // new decorations use their own random numbers, so the original layout stays exactly the same
+    const rng2 = mulberry32(seed * 7 + 3);
+    const add2 = (id: string, x: number, z: number, rot = rng2() * Math.PI * 2) => out.push({ kind: K(id), x, z, rot });
     const ROAD = 6;
     const BLOCK = 16;
     const CELL = ROAD + BLOCK;
@@ -163,6 +199,7 @@ export const CITY: WorldDef = {
           const e = BLOCK / 2 - 0.9;
           const [x, z] = side === 0 ? [cx + t, cz - e] : side === 1 ? [cx + t, cz + e] : side === 2 ? [cx - e, cz + t] : [cx + e, cz + t];
           add(pick(rng, ['hydrant', 'trash', 'trash', 'bench', 'mailbox', 'cone', 'bush']), x, z);
+          if (rng2() < 0.45) add2(rng2() < 0.55 ? 'bike' : 'planter', x + (rng2() - 0.5) * 1.6, z + (rng2() - 0.5) * 1.6);
         }
         if (type === 'houses') {
           for (const [qx, qz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as [number, number][]) {
@@ -171,8 +208,8 @@ export const CITY: WorldDef = {
           add('tree', cx, cz);
           add('bush', cx + 0.2, cz + 2.6);
         } else if (type === 'park') {
-          ground.push({ t: 'circle', x: cx, z: cz, r: 2.2, color: '#d9d2c3' });
-          ground.push({ t: 'circle', x: cx, z: cz, r: 1.4, color: '#6fb6e8' });
+          ground.push({ t: 'circle', x: cx, z: cz, r: 2.8, color: '#d9d2c3' });
+          add2('fountain', cx, cz, 0);
           for (let k = 0; k < 6; k++) {
             const a = (k / 6) * Math.PI * 2 + rng() * 0.4;
             add('tree', cx + Math.cos(a) * 4.4, cz + Math.sin(a) * 4.4);
@@ -188,6 +225,9 @@ export const CITY: WorldDef = {
           add('tree', cx + 3.5, cz - 3.5);
           add('tree', cx - 3.5, cz + 3.5);
           add('bench', cx - 3, cz + 0.8, 0);
+          add2('icecart', cx + 0.5, cz - 0.2);
+          add2('planter', cx - 5.5, cz - 0.4, 0);
+          add2('planter', cx + 5.5, cz + 0.4, 0);
         } else {
           add(rng() < 0.5 ? 'tower' : 'apartment', cx - 2.4, cz - 2.4, 0);
           add('apartment', cx + 2.6, cz + 2.6, Math.PI / 2);

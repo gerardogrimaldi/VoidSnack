@@ -55,6 +55,10 @@ export const SPACE: WorldDef = {
       id: 'rocket', r: 2.2, h: 12, value: 220, metal: true,
       build: () => merge([cyl(1.0, 1.1, 7.5, '#f4f4f8', { y: 1.2 }, 24), cone(1.0, 2.6, '#e8434f', { y: 8.7 }, 24), cyl(1.12, 1.12, 0.4, '#e8434f', { y: 3 }, 24), ball(0.4, '#4cc3ff', { y: 6.5, z: 0.95 }, 1, 1, 0.3), ...[0, 1, 2, 3].map((i) => box(0.12, 2.2, 1.0, '#e8434f', { y: 0.2, x: Math.cos((i * Math.PI) / 2 + Math.PI / 4) * 1.15, z: Math.sin((i * Math.PI) / 2 + Math.PI / 4) * 1.15, ry: -((i * Math.PI) / 2 + Math.PI / 4) })), cone(0.8, 1.2, '#3b3d4d', { y: 0.2, rx: Math.PI })]),
     },
+    { id: 'alien', r: 0.35, h: 0.9, value: 2.2, build: () => merge([ball(0.3, '#7ef07a', { y: 0.32 }, 1, 1.1, 1), ball(0.1, '#ffffff', { x: -0.11, y: 0.42, z: 0.24 }), ball(0.1, '#ffffff', { x: 0.11, y: 0.42, z: 0.24 }), ball(0.05, '#1d2b3a', { x: -0.11, y: 0.42, z: 0.32 }), ball(0.05, '#1d2b3a', { x: 0.11, y: 0.42, z: 0.32 }), cyl(0.02, 0.02, 0.3, '#5fd65a', { y: 0.65, x: 0.1, rz: -0.3 }), ball(0.06, '#ff9de2', { y: 0.82, x: 0.17 })]) },
+    { id: 'flag', r: 0.3, h: 1.7, value: 2, build: () => merge([cyl(0.03, 0.03, 1.6, '#e6e9f2'), box(0.7, 0.42, 0.03, '#4cc3ff', { x: 0.36, y: 1.18 }), ball(0.08, '#ffd34d', { x: 0.36, y: 1.39 }, 1, 1, 0.3)]) },
+    { id: 'satellite', r: 1.1, h: 1.6, value: 9, metal: true, build: () => merge([box(0.7, 0.7, 0.7, '#ffd34d', { y: 0.5 }), box(1.5, 0.04, 0.6, '#22306a', { x: -1.1, y: 0.85 }), box(1.5, 0.04, 0.6, '#22306a', { x: 1.1, y: 0.85 }), cone(0.35, 0.3, '#e6e9f2', { y: 1.2, rx: Math.PI }), cyl(0.15, 0.2, 0.5, '#555a6e')]) },
+    { id: 'megacrystal', r: 1.2, h: 2.4, value: 12, build: () => merge([cone(0.5, 2.2, '#8ef6ff', {}, 6), cone(0.35, 1.5, '#c6a2ff', { x: 0.5, z: 0.2, rz: -0.35 }, 6), cone(0.32, 1.3, '#8ef6ff', { x: -0.5, z: -0.1, rz: 0.4 }, 6), cone(0.25, 1.0, '#ff9de2', { z: 0.5, rx: 0.4 }, 6)]) },
   ] as KindSpec[],
 
   layout(seed: number, size: number): Layout {
@@ -63,6 +67,9 @@ export const SPACE: WorldDef = {
     const out: Placement[] = [];
     const ground: GroundShape[] = [];
     const add = (id: string, x: number, z: number, rot = rng() * Math.PI * 2) => out.push({ kind: K(id), x, z, rot });
+    // new decorations use their own random numbers, so the original layout stays exactly the same
+    const rng2 = mulberry32(seed * 7 + 3);
+    const add2 = (id: string, x: number, z: number, rot = rng2() * Math.PI * 2) => out.push({ kind: K(id), x, z, rot });
     const half = size / 2 - 3;
     const R = () => (rng() * 2 - 1) * half;
     // craters, with crystals and rocks inside
@@ -78,6 +85,7 @@ export const SPACE: WorldDef = {
         const d = rng() * r * 0.8;
         add(rng() < 0.6 ? 'crystal' : 'rock', x + Math.cos(a) * d, z + Math.sin(a) * d);
       }
+      if (r > 3.5) add2('megacrystal', x, z);
     }
     // bases: glowing paths join a few modules
     const bases = Math.max(2, Math.round((size * size) / 1100));
@@ -99,6 +107,9 @@ export const SPACE: WorldDef = {
         add(pick(rng, ['tank', 'solar', 'dish', 'drill', 'antenna']), x + Math.cos(a) * 5.2, z + Math.sin(a) * 5.2);
       }
       for (let k = 0; k < 7; k++) add(pick(rng, ['crate', 'crate', 'astronaut', 'beacon', 'astronaut']), x + (rng() - 0.5) * 12, z + (rng() - 0.5) * 12);
+      add2('flag', x + 3.5, z - 3.5, 0);
+      for (let k = 0; k < 3; k++) add2('alien', x + (rng2() - 0.5) * 12, z + (rng2() - 0.5) * 12);
+      if (rng2() < 0.6) add2('satellite', x - 6, z + 6);
     }
     for (let i = 1; i < hubs.length; i++) {
       ground.push({ t: 'line', x1: hubs[i - 1][0], z1: hubs[i - 1][1], x2: hubs[i][0], z2: hubs[i][1], color: '#6ef0ff', width: 0.35, dash: 1.2 });
@@ -115,6 +126,7 @@ export const SPACE: WorldDef = {
     for (let k = 0; k < extras; k++) {
       const r = rng();
       add(r < 0.45 ? 'pebble' : r < 0.6 ? 'rock' : r < 0.7 ? 'crystal' : r < 0.78 ? 'crate' : r < 0.84 ? 'astronaut' : r < 0.9 ? 'rover' : r < 0.95 ? 'beacon' : 'antenna', R(), R());
+      if (rng2() < 0.08) add2(rng2() < 0.7 ? 'alien' : 'satellite', (rng2() * 2 - 1) * half, (rng2() * 2 - 1) * half);
     }
     return { placements: out, ground };
   },

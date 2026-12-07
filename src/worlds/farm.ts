@@ -8,7 +8,7 @@ export const FARM: WorldDef = {
   name: 'Sunny Farm',
   emoji: '🚜',
   sky: '#b8e2ff',
-  ground: '#8fcf5a',
+  ground: '#96cc68',
   speckle: '#7dbd48',
   sun: '#fff0cf',
   sunIntensity: 2.8,
@@ -65,6 +65,10 @@ export const FARM: WorldDef = {
       id: 'windmill', r: 2.7, h: 10, value: 160,
       build: () => merge([cyl(1.1, 1.8, 7, '#f4f1e6', {}, 8), cone(1.4, 1.6, '#8a5a3c', { y: 7 }, 8), cyl(0.15, 0.15, 0.6, '#3b3d4d', { y: 7.2, z: 1.3, rx: Math.PI / 2 }), ...[0, 1, 2, 3].map((i) => box(0.5, 3.6, 0.08, '#e9e4dc', { y: 7.2, z: 1.6, rz: (i * Math.PI) / 2 + 0.4 }).translate(0, 0, 0)), box(0.9, 1.6, 0.1, '#8a5a3c', { z: 1.6 })]),
     },
+    { id: 'duck', r: 0.3, h: 0.45, value: 1, build: () => merge([ball(0.18, '#fff7d6', { y: 0.16 }, 1.3, 0.85, 1), ball(0.11, '#fff7d6', { y: 0.34, z: 0.14 }), cone(0.05, 0.12, '#ffb347', { y: 0.33, z: 0.27, rx: Math.PI / 2 }), ball(0.08, '#ffe066', { y: 0.2, z: -0.18 }, 1, 0.6, 1.3)]) },
+    { id: 'sunflower', r: 0.32, h: 1.7, value: 1.4, build: () => merge([cyl(0.04, 0.05, 1.4, '#5a9c3a'), ...Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2; return ball(0.1, '#ffd23f', { x: Math.cos(a) * 0.2, y: 1.45 + Math.sin(a) * 0.2, z: 0.05 }, 1, 1, 0.4); }), ball(0.12, '#6b3f2a', { y: 1.45, z: 0.08 }, 1, 1, 0.5), ball(0.08, '#6fae3a', { x: 0.14, y: 0.8 }, 2, 0.5, 1)]) },
+    { id: 'beehive', r: 0.5, h: 1.1, value: 3, build: () => merge([cyl(0.04, 0.04, 0.4, '#8a5a3c'), ...[0, 1, 2, 3].map((i) => cyl(0.36 - i * 0.06, 0.38 - i * 0.06, 0.18, '#ffc93c', { y: 0.4 + i * 0.16 }, 18)), ball(0.06, '#2a2b38', { y: 0.5, z: 0.36 }), ball(0.05, '#ffd34d', { x: 0.4, y: 0.95, z: 0.1 }), ball(0.05, '#ffd34d', { x: -0.35, y: 0.8, z: 0.25 })]) },
+    { id: 'wheelbarrow', r: 0.85, h: 0.9, value: 5, metal: true, build: () => merge([box(0.9, 0.35, 1.0, '#3cb371', { y: 0.45 }), box(0.8, 0.12, 0.9, '#e6c35a', { y: 0.78 }), wheel(0.22, 0.1, { x: -0.05, z: 0.65 }), box(0.06, 0.06, 0.9, '#8a5a3c', { x: -0.35, y: 0.5, z: -0.8 }), box(0.06, 0.06, 0.9, '#8a5a3c', { x: 0.35, y: 0.5, z: -0.8 })]) },
   ] as KindSpec[],
 
   layout(seed: number, size: number): Layout {
@@ -73,6 +77,9 @@ export const FARM: WorldDef = {
     const out: Placement[] = [];
     const ground: GroundShape[] = [];
     const add = (id: string, x: number, z: number, rot = rng() * Math.PI * 2) => out.push({ kind: K(id), x, z, rot });
+    // new decorations use their own random numbers, so the original layout stays exactly the same
+    const rng2 = mulberry32(seed * 7 + 3);
+    const add2 = (id: string, x: number, z: number, rot = rng2() * Math.PI * 2) => out.push({ kind: K(id), x, z, rot });
     const half = size / 2;
     // the map is cut into fields; each field is crops, a pen with animals, or meadow
     const F = 15;
@@ -103,13 +110,15 @@ export const FARM: WorldDef = {
             add('tractor', cx, cz + 3, 0);
           }
           for (let k = 0; k < 6; k++) add(pick(rng, ['chicken', 'chicken', 'egg', 'hay', 'pumpkin']), cx + (rng() - 0.5) * 11, cz + (rng() - 0.5) * 11);
+          add2('wheelbarrow', cx + (rng2() - 0.5) * 9, cz + (rng2() - 0.5) * 9);
         } else if (r < 0.38) {
           // crops in rows
           ground.push({ t: 'rect', x: cx, z: cz, w: F - 2, d: F - 2, color: '#a07a4a', round: 0.6 });
-          const crop = rng() < 0.6 ? 'corn' : 'pumpkin';
-          for (let row = -5; row <= 5; row += crop === 'corn' ? 1.3 : 2) {
+          const corn = rng() < 0.6;
+          const crop = corn ? (rng2() < 0.4 ? 'sunflower' : 'corn') : 'pumpkin';
+          for (let row = -5; row <= 5; row += corn ? 1.3 : 2) {
             ground.push({ t: 'line', x1: cx - (F - 3) / 2, z1: cz + row, x2: cx + (F - 3) / 2, z2: cz + row, color: '#8a6438', width: 0.45 });
-            for (let c = -5.5; c <= 5.5; c += crop === 'corn' ? 1.1 : 2.2) if (rng() < 0.85) add(crop, cx + c + (rng() - 0.5) * 0.3, cz + row);
+            for (let c = -5.5; c <= 5.5; c += corn ? 1.1 : 2.2) if (rng() < 0.85) add(crop, cx + c + (rng() - 0.5) * 0.3, cz + row);
           }
           if (rng() < 0.5) add('scarecrow', cx + (rng() - 0.5) * 6, cz + (rng() - 0.5) * 6);
         } else if (r < 0.7) {
@@ -128,11 +137,14 @@ export const FARM: WorldDef = {
         } else {
           // meadow: trees, hay, a haystack, maybe a windmill or a pond
           if (rng() < 0.3) {
-            ground.push({ t: 'circle', x: cx, z: cz, r: 4, color: '#6fb6e8' });
+            ground.push({ t: 'circle', x: cx, z: cz, r: 4.6, color: '#7cbf5a' });
+            ground.push({ t: 'circle', x: cx, z: cz, r: 4, color: '#6fc8f0' });
+            for (let k = 0; k < 5; k++) add2('duck', cx + (rng2() - 0.5) * 5, cz + (rng2() - 0.5) * 5);
           } else if (rng() < 0.35) add('windmill', cx, cz, rng() * 0.6);
           else add('haystack', cx, cz);
           for (let k = 0; k < 4; k++) add('tree', cx + (rng() < 0.5 ? -1 : 1) * (4.5 + rng() * 1.5), cz + (rng() - 0.5) * 10);
           for (let k = 0; k < 3; k++) add(pick(rng, ['hay', 'sheep', 'pumpkin', 'egg']), cx + (rng() - 0.5) * 11, cz + (rng() - 0.5) * 11);
+          if (rng2() < 0.6) for (let k = 0; k < 2; k++) add2('beehive', cx + (rng2() - 0.5) * 9, cz + (rng2() - 0.5) * 9);
         }
       }
     }

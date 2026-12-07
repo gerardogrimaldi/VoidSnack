@@ -8,7 +8,7 @@ export const PICNIC: WorldDef = {
   name: 'Picnic Park',
   emoji: '🧺',
   sky: '#bfe6ff',
-  ground: '#7ccf5e',
+  ground: '#86cc6c',
   speckle: '#69bd4c',
   sun: '#fff4d9',
   sunIntensity: 2.7,
@@ -34,6 +34,10 @@ export const PICNIC: WorldDef = {
     { id: 'umbrella', r: 2.3, h: 3.2, value: 40, build: () => merge([cyl(0.05, 0.05, 2.8, '#f4f4f8'), cone(2.1, 0.8, '#ff5d7a', { y: 2.5 }, 8), cone(2.12, 0.79, '#ffffff', { y: 2.49, ry: Math.PI / 8 }, 8).scale(1, 1, 1), ball(0.1, '#ffffff', { y: 3.3 })]) },
     { id: 'table', r: 2.6, h: 1.2, value: 55, build: () => merge([box(3.6, 0.12, 1.4, '#b9773f', { y: 1.0 }), box(3.6, 0.1, 0.5, '#a8692f', { y: 0.5, z: 1.1 }), box(3.6, 0.1, 0.5, '#a8692f', { y: 0.5, z: -1.1 }), box(0.12, 1.0, 2.6, '#8a5a2c', { x: -1.4, rx: 0 }), box(0.12, 1.0, 2.6, '#8a5a2c', { x: 1.4 }), box(3.0, 0.02, 1.2, '#ff5d7a', { y: 1.12 })]) },
     { id: 'bigtree', r: 1.7, h: 6, value: 70, build: () => merge([cyl(0.35, 0.5, 2.6, '#8a5a3c'), ball(1.7, '#3f9d4a', { y: 3.8 }), ball(1.2, '#4fb35a', { x: 0.9, y: 4.6, z: 0.4 }), ball(1.1, '#358a40', { x: -0.9, y: 4.3, z: -0.5 })]) },
+    { id: 'icecream', r: 0.25, h: 0.55, value: 0.9, build: () => merge([cone(0.12, 0.32, '#e9b36a', { y: 0.32, rx: Math.PI }), ball(0.14, '#ff9fc6', { y: 0.4 }), ball(0.12, '#fff3d6', { y: 0.53 }), ball(0.04, '#e8334f', { y: 0.65 })]) },
+    { id: 'lemonade', r: 0.4, h: 0.8, value: 2, build: () => merge([cyl(0.26, 0.3, 0.6, '#fff27a'), cyl(0.27, 0.27, 0.08, '#ffffff', { y: 0.6 }), ring(0.14, 0.035, '#fff27a', { x: 0.3, y: 0.32 }), ...[[-0.1, 0.05], [0.08, -0.08]].map(([x, z]) => ball(0.06, '#9be37a', { x, y: 0.7, z }))]) },
+    { id: 'radio', r: 0.5, h: 0.6, value: 2.6, build: () => merge([box(0.85, 0.45, 0.3, '#ff7a59'), cyl(0.13, 0.13, 0.04, '#2a2b38', { x: -0.22, y: 0.22, z: 0.16, rx: Math.PI / 2 }), cyl(0.13, 0.13, 0.04, '#2a2b38', { x: 0.22, y: 0.22, z: 0.16, rx: Math.PI / 2 }), box(0.6, 0.05, 0.05, '#c9ccd8', { y: 0.55 }), cyl(0.015, 0.015, 0.5, '#c9ccd8', { x: 0.3, y: 0.6, rz: -0.4 })]) },
+    { id: 'beachball', r: 0.55, h: 0.9, value: 3.2, build: () => merge([ball(0.45, '#ffffff', { y: 0.45 }, 1, 1, 1, 24), ...[0, 1, 2].map((i) => ball(0.452, ['#ff5d7a', '#4cc3ff', '#ffd34d'][i], { y: 0.45 }, 0.35, 1, 1, 24).rotateY((i * Math.PI) / 3).translate(0, 0, 0))]) },
   ] as KindSpec[],
 
   layout(seed: number, size: number): Layout {
@@ -42,6 +46,9 @@ export const PICNIC: WorldDef = {
     const out: Placement[] = [];
     const ground: GroundShape[] = [];
     const add = (id: string, x: number, z: number, rot = rng() * Math.PI * 2) => out.push({ kind: K(id), x, z, rot });
+    // new decorations use their own random numbers, so the original layout stays exactly the same
+    const rng2 = mulberry32(seed * 7 + 3);
+    const add2 = (id: string, x: number, z: number, rot = rng2() * Math.PI * 2) => out.push({ kind: K(id), x, z, rot });
     const half = size / 2 - 3;
     const R = () => (rng() * 2 - 1) * half;
     // a winding stone path and a pond
@@ -64,6 +71,9 @@ export const PICNIC: WorldDef = {
       ground.push({ t: 'check', x: bx, z: bz, w, d, c1, c2, cell: 0.8 });
       if (rng() < 0.6) add('basket', bx + w / 2 - 1, bz - d / 2 + 1);
       if (rng() < 0.4) add(rng() < 0.5 ? 'cake' : 'watermelon', bx - w / 2 + 1.1, bz + d / 2 - 1.1);
+      if (rng2() < 0.5) add2('radio', bx - w / 2 + 0.8, bz - d / 2 + 0.7);
+      if (rng2() < 0.5) add2('beachball', bx + w / 2 + 1, bz + (rng2() - 0.5) * d);
+      for (let k = 0; k < 4; k++) add2(rng2() < 0.6 ? 'icecream' : 'lemonade', bx + (rng2() - 0.5) * (w - 0.8), bz + (rng2() - 0.5) * (d - 0.8));
       for (let k = 0; k < 14; k++) add(pick(rng, foods), bx + (rng() - 0.5) * (w - 0.8), bz + (rng() - 0.5) * (d - 0.8));
     }
     // things around the park

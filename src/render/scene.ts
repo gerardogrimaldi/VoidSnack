@@ -4,9 +4,13 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Game, Hole } from '../core/game.ts';
 import type { GroundShape, Layout, WorldDef } from '../worlds/types.ts';
+import { makeWater } from './water.ts';
 
 const MAX_HOLES = 6;
-const MARGIN = 30;
+/** beach around the play area */
+const MARGIN = 5;
+const ISLAND_ROUND = 6;
+const SEA_Y = -0.9;
 
 interface HoleView {
   group: THREE.Group;
@@ -32,6 +36,9 @@ export class Scene3D {
   private holeUniform = { value: Array.from({ length: MAX_HOLES }, () => new THREE.Vector3(0, 0, -1)) };
   private holes: HoleView[] = [];
   private stars: THREE.Points | null = null;
+  private island: THREE.Mesh | null = null;
+  private water: ReturnType<typeof makeWater> | null = null;
+  private time = 0;
   /** progress ring around the player's hole */
   private gauge: THREE.Mesh;
   private gaugeU = {
@@ -61,12 +68,13 @@ export class Scene3D {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    // neutral grading keeps the toy colors true (ACES greyed them out)
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.35;
+    this.scene.environmentIntensity = 0.5;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004;
@@ -160,11 +168,39 @@ export class Scene3D {
 
     this.ground = this.makeGround(world, layout.ground, game.size);
     this.scene.add(this.ground);
+    // the play area is an island: sandy cliffs under the ground, sea all around (space floats in the dark)
+    const ext = game.size + MARGIN * 2;
+    const shape = new THREE.Shape();
+    const hh = ext / 2;
+    const rr = ISLAND_ROUND;
+    shape.moveTo(-hh + rr, -hh);
+    shape.lineTo(hh - rr, -hh);
+    shape.quadraticCurveTo(hh, -hh, hh, -hh + rr);
+    shape.lineTo(hh, hh - rr);
+    shape.quadraticCurveTo(hh, hh, hh - rr, hh);
+    shape.lineTo(-hh + rr, hh);
+    shape.quadraticCurveTo(-hh, hh, -hh, hh - rr);
+    shape.lineTo(-hh, -hh + rr);
+    shape.quadraticCurveTo(-hh, -hh, -hh + rr, -hh);
+    const ig = new THREE.ExtrudeGeometry(shape, { depth: world.starry ? 6 : 3, bevelEnabled: true, bevelThickness: 0.4, bevelSize: 0.5, bevelSegments: 3, curveSegments: 8 });
+    ig.rotateX(Math.PI / 2);
+    // only the cliffs: its top would show through the holes cut in the ground
+    const capOff = new THREE.MeshBasicMaterial({ visible: false });
+    this.island = new THREE.Mesh(ig, [capOff, new THREE.MeshStandardMaterial({ color: world.starry ? '#5d5b72' : '#ecd29a', roughness: 0.85 })]);
+    this.island.position.y = -0.45;
+    this.island.receiveShadow = true;
+    this.scene.add(this.island);
+    if (!world.starry) {
+      this.water = makeWater(hh + 0.5, rr, SEA_Y);
+      this.water.uniforms.uFogColor.value.set(world.sky);
+      this.scene.add(this.water.mesh);
+    }
     if (world.starry) this.addStars();
 
     // one instanced mesh per kind, shared materials
-    const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 });
-    const shiny = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.25 });
+    // toy plastic: soft sheen on everything, a glossy clear coat on cars and metal
+    const matte = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.55, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.4 });
+    const shiny = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.12 });
     const counts = world.kinds.map(() => 0);
     for (const ob of game.objs) counts[ob.kind]++;
     this.meshes = world.kinds.map((k, i) => {
@@ -209,6 +245,15 @@ export class Scene3D {
       this.scene.remove(this.stars);
       this.stars = null;
     }
+    if (this.island) {
+      this.scene.remove(this.island);
+      this.island.geometry.dispose();
+      this.island = null;
+    }
+    if (this.water) {
+      this.scene.remove(this.water.mesh);
+      this.water = null;
+    }
   }
 
   // ---- ground ---------------------------------------------------------------
@@ -232,6 +277,39 @@ export class Scene3D {
       ctx.fillRect(rnd() * res, rnd() * res, 1 + rnd() * 2.5, 1 + rnd() * 2.5);
     }
     ctx.globalAlpha = 1;
+    // little grass / grain strokes everywhere (shapes paint over them)
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(1, px * 0.06);
+    for (let i = 0; i < (world.starry ? 0 : 9000); i++) {
+      const gx = rnd() * res;
+      const gy = rnd() * res;
+      ctx.strokeStyle = rnd() < 0.7 ? world.speckle : 'rgba(255,255,255,0.35)';
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx + (rnd() - 0.5) * px * 0.15, gy - px * (0.2 + rnd() * 0.2));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    if (world.starry) {
+      for (let i = 0; i < 600; i++) {
+        const r = px * (0.2 + rnd() * 0.6);
+        const cx2 = rnd() * res;
+        const cy2 = rnd() * res;
+        ctx.fillStyle = 'rgba(40,38,60,0.18)';
+        ctx.beginPath();
+        ctx.arc(cx2, cy2, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.beginPath();
+        ctx.arc(cx2 - r * 0.15, cy2 - r * 0.2, r * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // every painted shape casts a soft shadow, so paths and blocks look laid on top
+    ctx.shadowColor = 'rgba(30,40,20,0.22)';
+    ctx.shadowBlur = px * 0.5;
+    ctx.shadowOffsetY = px * 0.15;
     for (const s of shapes) {
       if (s.t === 'rect') {
         ctx.fillStyle = s.color;
@@ -263,17 +341,29 @@ export class Scene3D {
         }
       }
     }
-    // the map's edge: a soft darker border so you can see where it ends
-    const grad = ctx.createRadialGradient(res / 2, res / 2, (size / 2) * px * 1.0, res / 2, res / 2, (ext / 2) * px * 1.25);
-    grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(1, 'rgba(0,0,0,0.35)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, res, res);
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    // the map's edge: a sandy beach (a grey rim on the moon) with a soft inner line
+    const beach = world.starry ? '#8d8ba3' : '#f6e3b4';
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, res, res);
+    ctx.roundRect(X(-size / 2), X(-size / 2), size * px, size * px, 2.5 * px);
+    ctx.fillStyle = beach;
+    ctx.fill('evenodd');
+    ctx.restore();
+    // a crisp curb where the play area meets the beach
+    ctx.strokeStyle = world.starry ? 'rgba(255,255,255,0.25)' : '#fff7e0';
+    ctx.lineWidth = px * 0.35;
+    ctx.beginPath();
+    ctx.roundRect(X(-size / 2), X(-size / 2), size * px, size * px, 2.5 * px);
+    ctx.stroke();
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0 });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, color: '#f0f0ea', roughness: 0.95, metalness: 0 });
     const holes = this.holeUniform;
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uHoles = holes;
@@ -296,8 +386,28 @@ export class Scene3D {
           diffuseColor.rgb *= mix(0.45, 1.0, lip);`,
         );
     };
-    const geo = new THREE.PlaneGeometry(ext, ext, 1, 1);
+    const hh = ext / 2;
+    const rr = ISLAND_ROUND;
+    const gs = new THREE.Shape();
+    gs.moveTo(-hh + rr, -hh);
+    gs.lineTo(hh - rr, -hh);
+    gs.quadraticCurveTo(hh, -hh, hh, -hh + rr);
+    gs.lineTo(hh, hh - rr);
+    gs.quadraticCurveTo(hh, hh, hh - rr, hh);
+    gs.lineTo(-hh + rr, hh);
+    gs.quadraticCurveTo(-hh, hh, -hh, hh - rr);
+    gs.lineTo(-hh, -hh + rr);
+    gs.quadraticCurveTo(-hh, -hh, -hh + rr, -hh);
+    const geo = new THREE.ShapeGeometry(gs, 12);
     geo.rotateX(-Math.PI / 2);
+    // texture coordinates from world position (canvas top = smallest z)
+    const gp = geo.attributes.position;
+    const guv = new Float32Array(gp.count * 2);
+    for (let i = 0; i < gp.count; i++) {
+      guv[i * 2] = (gp.getX(i) + hh) / ext;
+      guv[i * 2 + 1] = 1 - (gp.getZ(i) + hh) / ext;
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(guv, 2));
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     return mesh;
@@ -461,6 +571,13 @@ export class Scene3D {
     const fog = this.scene.fog as THREE.Fog;
     fog.near = this.camDist * 1.3;
     fog.far = this.camDist * 3.6;
+    this.time += dt;
+    if (this.water) {
+      const u = this.water.uniforms;
+      u.uTime.value = this.time;
+      u.uCam.value.copy(this.camera.position);
+      u.uFog.value.set(fog.near, fog.far);
+    }
 
     // sun and its shadow box follow the view
     const box = this.camDist * 1.1;

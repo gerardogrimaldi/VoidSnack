@@ -2,17 +2,25 @@
 // then merged into one geometry so a whole kind of object draws in a single call.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export type Part = THREE.BufferGeometry;
 
+/** bake a flat color, a touch darker toward the bottom (soft contact shading, reads as HD) */
 function paint(g: THREE.BufferGeometry, color: string | number): THREE.BufferGeometry {
   const c = new THREE.Color(color);
-  const n = g.attributes.position.count;
+  g.computeBoundingBox();
+  const bb = g.boundingBox!;
+  const span = Math.max(1e-4, bb.max.y - bb.min.y);
+  const pos = g.attributes.position;
+  const n = pos.count;
   const arr = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
-    arr[i * 3] = c.r;
-    arr[i * 3 + 1] = c.g;
-    arr[i * 3 + 2] = c.b;
+    const t = (pos.getY(i) - bb.min.y) / span;
+    const k = 0.84 + 0.16 * Math.min(1, t * 1.6);
+    arr[i * 3] = c.r * k;
+    arr[i * 3 + 1] = c.g * k;
+    arr[i * 3 + 2] = c.b * k;
   }
   g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
   return g;
@@ -36,22 +44,23 @@ function place(g: THREE.BufferGeometry, p: Place): THREE.BufferGeometry {
 }
 
 /** a box sitting with its bottom at y (unless p.y is the center: pass center=true) */
-export function box(w: number, h: number, d: number, color: string, p: Place = {}, bevel = 0): Part {
-  void bevel;
-  const g = new THREE.BoxGeometry(w, h, d);
+export function box(w: number, h: number, d: number, color: string, p: Place = {}, bevel = -1): Part {
+  // rounded edges catch the light; tiny parts (window panes, stripes) get a tiny radius
+  const r = bevel >= 0 ? bevel : Math.min(0.22, Math.min(w, h, d) * 0.22);
+  const g = r > 0.004 ? new RoundedBoxGeometry(w, h, d, 2, r) : new THREE.BoxGeometry(w, h, d);
   g.translate(0, h / 2, 0);
   return place(paint(g, color), p);
 }
 
 /** a cylinder standing on y */
-export function cyl(rTop: number, rBottom: number, h: number, color: string, p: Place = {}, seg = 16): Part {
+export function cyl(rTop: number, rBottom: number, h: number, color: string, p: Place = {}, seg = 20): Part {
   const g = new THREE.CylinderGeometry(rTop, rBottom, h, seg);
   g.translate(0, h / 2, 0);
   return place(paint(g, color), p);
 }
 
 /** a sphere centered at p */
-export function ball(r: number, color: string, p: Place = {}, sx = 1, sy = 1, sz = 1, seg = 14): Part {
+export function ball(r: number, color: string, p: Place = {}, sx = 1, sy = 1, sz = 1, seg = 18): Part {
   const g = new THREE.SphereGeometry(r, seg, Math.max(8, Math.floor(seg * 0.75)));
   g.scale(sx, sy, sz);
   return place(paint(g, color), p);
